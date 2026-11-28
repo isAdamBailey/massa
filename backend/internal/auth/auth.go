@@ -57,10 +57,14 @@ type Service struct {
 	cookieSecret []byte
 	cookieSecure bool
 	appBaseURL   string
+	aliases      map[string]string
 }
 
-// NewService constructs a Service.
-func NewService(queries Querier, userRepo users.Repository, m mailer.Mailer, cookieSecret []byte, cookieSecure bool, appBaseURL string) *Service {
+// NewService constructs a Service. aliases maps an allowed email to the
+// email whose account it signs in to, so one person with several addresses
+// sees the same data whichever one they type. Emails not in aliases (or a
+// nil map) are each their own user.
+func NewService(queries Querier, userRepo users.Repository, m mailer.Mailer, cookieSecret []byte, cookieSecure bool, appBaseURL string, aliases map[string]string) *Service {
 	return &Service{
 		queries:      queries,
 		users:        userRepo,
@@ -68,6 +72,7 @@ func NewService(queries Querier, userRepo users.Repository, m mailer.Mailer, coo
 		cookieSecret: cookieSecret,
 		cookieSecure: cookieSecure,
 		appBaseURL:   appBaseURL,
+		aliases:      aliases,
 	}
 }
 
@@ -114,7 +119,8 @@ func (s *Service) RequestMagicLink(ctx context.Context, email string) error {
 }
 
 // VerifyMagicLink validates rawToken, marks it used, finds or creates the
-// corresponding user, and creates a new session.
+// corresponding user (the aliased account's user, if the email is an
+// alias), and creates a new session.
 func (s *Service) VerifyMagicLink(ctx context.Context, rawToken string) (Session, error) {
 	tok, err := s.queries.GetValidMagicLinkToken(ctx, hashToken(rawToken))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -128,9 +134,14 @@ func (s *Service) VerifyMagicLink(ctx context.Context, rawToken string) (Session
 		return Session{}, fmt.Errorf("mark token used: %w", err)
 	}
 
-	user, err := s.users.GetByEmail(ctx, tok.UserEmail)
+	email := tok.UserEmail
+	if target, ok := s.aliases[email]; ok {
+		email = target
+	}
+
+	user, err := s.users.GetByEmail(ctx, email)
 	if errors.Is(err, users.ErrNotFound) {
-		user, err = s.users.Create(ctx, tok.UserEmail)
+		user, err = s.users.Create(ctx, email)
 	}
 	if err != nil {
 		return Session{}, fmt.Errorf("resolve user: %w", err)

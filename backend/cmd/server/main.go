@@ -53,7 +53,7 @@ func main() {
 		log.Fatalf("mailer: %v", err)
 	}
 
-	authSvc := auth.NewService(queries, userRepo, mailSvc, cfg.CookieSigningSecret, cfg.CookieSecure, cfg.AppBaseURL)
+	authSvc := auth.NewService(queries, userRepo, mailSvc, cfg.CookieSigningSecret, cfg.CookieSecure, cfg.AppBaseURL, cfg.AccountAliases)
 
 	heightResolver := heights.NewResolver(queries)
 	weightsSvc := weights.NewService(queries, heightResolver)

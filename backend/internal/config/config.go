@@ -19,8 +19,12 @@ type Config struct {
 	CookieSigningSecret []byte
 	CookieSecure        bool
 	AllowedEmails       []string
-	Mailer              mailer.Config
-	GoogleOAuth         GoogleOAuthConfig
+	// AccountAliases maps an allowed email to the email whose account it
+	// signs in to (both lowercased), so several addresses can share one
+	// account's data. Emails not listed are separate accounts.
+	AccountAliases map[string]string
+	Mailer         mailer.Config
+	GoogleOAuth    GoogleOAuthConfig
 }
 
 // GoogleOAuthConfig holds the settings needed to connect to the Google
@@ -78,6 +82,12 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf(`EMAIL_PROVIDER must be "resend", "smtp", or "ses", got %q`, cfg.Mailer.Provider)
 	}
 
+	aliases, err := parseAccountAliases(os.Getenv("ACCOUNT_ALIASES"), cfg.AllowedEmails)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.AccountAliases = aliases
+
 	if len(missing) > 0 {
 		return Config{}, fmt.Errorf("missing required environment variables: %s", strings.Join(missing, ", "))
 	}
@@ -89,6 +99,40 @@ func Load() (Config, error) {
 	cfg.GoogleOAuth = googleOAuth
 
 	return cfg, nil
+}
+
+// parseAccountAliases parses ACCOUNT_ALIASES, a comma-separated list of
+// alias=account pairs (e.g. "me@work.com=me@home.com"). Both sides must be
+// on the allowlist, and an account can't itself be an alias, so aliases
+// never chain.
+func parseAccountAliases(raw string, allowed []string) (map[string]string, error) {
+	allowedSet := make(map[string]bool, len(allowed))
+	for _, e := range allowed {
+		allowedSet[strings.ToLower(e)] = true
+	}
+
+	aliases := make(map[string]string)
+	for _, pair := range splitAndTrim(raw) {
+		alias, account, ok := strings.Cut(pair, "=")
+		alias = strings.ToLower(strings.TrimSpace(alias))
+		account = strings.ToLower(strings.TrimSpace(account))
+		if !ok || alias == "" || account == "" {
+			return nil, fmt.Errorf("ACCOUNT_ALIASES: %q must be alias=account", pair)
+		}
+		if alias == account {
+			return nil, fmt.Errorf("ACCOUNT_ALIASES: %q aliases an email to itself", pair)
+		}
+		if !allowedSet[alias] || !allowedSet[account] {
+			return nil, fmt.Errorf("ACCOUNT_ALIASES: both emails in %q must be in ALLOWED_EMAILS", pair)
+		}
+		aliases[alias] = account
+	}
+	for alias, account := range aliases {
+		if _, chained := aliases[account]; chained {
+			return nil, fmt.Errorf("ACCOUNT_ALIASES: %q is an alias of %q but is itself an alias", account, alias)
+		}
+	}
+	return aliases, nil
 }
 
 // loadGoogleOAuth reads the Google Health OAuth configuration. It is

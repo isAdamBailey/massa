@@ -22,7 +22,7 @@ func newTestRouter(allowedEmails ...string) (chi.Router, *fakeQuerier, *fakeUser
 	u := newFakeUsers(allowedEmails...)
 	m := &fakeMailer{}
 
-	svc := auth.NewService(q, u, m, []byte("test-secret"), false, "http://localhost:3000")
+	svc := auth.NewService(q, u, m, []byte("test-secret"), false, "http://localhost:3000", nil)
 
 	r := chi.NewRouter()
 	httpapi.NewHandler(svc, u, newFakeWeightsService(), newFakeActiveEnergyService(), newFakeOverwhelmService(), false, "http://localhost:3000", nil).Register(r)

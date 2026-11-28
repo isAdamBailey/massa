@@ -42,6 +42,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD}
       MAGIC_LINK_FROM_EMAIL: ${MAGIC_LINK_FROM_EMAIL:-login@massa.local}
       ALLOWED_EMAILS: ${ALLOWED_EMAILS}
+      ACCOUNT_ALIASES: ${ACCOUNT_ALIASES:-}
     depends_on:
       postgres:
         condition: service_healthy

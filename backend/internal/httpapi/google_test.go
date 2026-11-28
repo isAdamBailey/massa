@@ -314,7 +314,7 @@ func newGoogleTestEnv(t *testing.T) *googleTestEnv {
 	q := newFakeQuerier()
 	u := newFakeUsers(allowedEmail)
 	m := &fakeMailer{}
-	svc := auth.NewService(q, u, m, []byte("test-secret"), false, "http://localhost:3000")
+	svc := auth.NewService(q, u, m, []byte("test-secret"), false, "http://localhost:3000", nil)
 
 	pushLog := &googlePushLog{}
 	apiServer := newGoogleAPIServer(t, pushLog)
