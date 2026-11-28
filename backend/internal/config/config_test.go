@@ -162,3 +162,37 @@ func TestLoad_GoogleOAuthInvalidEncryptionKey(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "OAUTH_TOKEN_ENCRYPTION_KEY")
 }
+
+func TestLoad_AccountAliasesUnset(t *testing.T) {
+	setRequiredEnv(t)
+
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	assert.Empty(t, cfg.AccountAliases)
+}
+
+func TestLoad_AccountAliasesValid(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("ACCOUNT_ALIASES", " B@example.com = a@example.com ")
+
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"b@example.com": "a@example.com"}, cfg.AccountAliases)
+}
+
+func TestLoad_AccountAliasesInvalid(t *testing.T) {
+	for name, raw := range map[string]string{
+		"missing equals": "b@example.com",
+		"self alias":     "a@example.com=a@example.com",
+		"not allowed":    "c@example.com=a@example.com",
+		"chained":        "a@example.com=b@example.com,b@example.com=a@example.com",
+	} {
+		t.Run(name, func(t *testing.T) {
+			setRequiredEnv(t)
+			t.Setenv("ACCOUNT_ALIASES", raw)
+
+			_, err := config.Load()
+			assert.ErrorContains(t, err, "ACCOUNT_ALIASES")
+		})
+	}
+}

@@ -96,7 +96,10 @@ Forge runs `scripts/forge-deploy.sh` on push. See `docs/DEPLOY.md`.
   `PostgresRepository`). `User` includes `ManualHeightCm *float64` and
   `UnitsPreference string`.
 - `internal/auth` — passwordless magic-link auth, session cookies, CSRF
-  tokens.
+  tokens. Optional `ACCOUNT_ALIASES` (`alias=account` pairs, both
+  allowlisted, no chains) makes an alias email sign in to another email's
+  account so they share data; the magic link still goes to the address
+  that was typed. Unlisted emails are separate accounts.
 - `internal/mailer` — email delivery via SMTP (Mailpit locally, AWS SES in
   production).
 - `internal/bmi` — pure `Calculate(weightKg, heightCm) float64`.

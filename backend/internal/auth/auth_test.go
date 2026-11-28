@@ -9,14 +9,57 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/isAdamBailey/massa/backend/internal/auth"
+	"github.com/isAdamBailey/massa/backend/internal/users"
 )
 
 func newService(allowedEmails ...string) (*auth.Service, *fakeQuerier, *fakeUsers, *fakeMailer) {
 	q := newFakeQuerier()
 	u := newFakeUsers(allowedEmails...)
 	m := &fakeMailer{}
-	svc := auth.NewService(q, u, m, []byte("test-secret"), false, "https://app.example.com")
+	svc := auth.NewService(q, u, m, []byte("test-secret"), false, "https://app.example.com", nil)
 	return svc, q, u, m
+}
+
+func TestVerifyMagicLink_AliasSignsInToAccount(t *testing.T) {
+	q := newFakeQuerier()
+	u := newFakeUsers("primary@example.com", "secondary@example.com")
+	m := &fakeMailer{}
+	svc := auth.NewService(q, u, m, []byte("test-secret"), false, "https://app.example.com", map[string]string{"secondary@example.com": "primary@example.com"})
+
+	primary, err := u.Create(t.Context(), "primary@example.com")
+	require.NoError(t, err)
+
+	require.NoError(t, svc.RequestMagicLink(t.Context(), "secondary@example.com"))
+	require.Len(t, m.sent, 1)
+	assert.Equal(t, "secondary@example.com", m.sent[0].to)
+
+	sess, err := svc.VerifyMagicLink(t.Context(), tokenFromLink(t, m.sent[0].link))
+	require.NoError(t, err)
+	assert.Equal(t, primary.ID, sess.UserID)
+
+	_, err = u.GetByEmail(t.Context(), "secondary@example.com")
+	assert.ErrorIs(t, err, users.ErrNotFound, "no separate user is created for the alias")
+}
+
+func TestVerifyMagicLink_NonAliasIsSeparateAccount(t *testing.T) {
+	q := newFakeQuerier()
+	u := newFakeUsers("primary@example.com", "secondary@example.com", "other@example.com")
+	m := &fakeMailer{}
+	svc := auth.NewService(q, u, m, []byte("test-secret"), false, "https://app.example.com", map[string]string{"secondary@example.com": "primary@example.com"})
+
+	primary, err := u.Create(t.Context(), "primary@example.com")
+	require.NoError(t, err)
+
+	require.NoError(t, svc.RequestMagicLink(t.Context(), "other@example.com"))
+	require.Len(t, m.sent, 1)
+
+	sess, err := svc.VerifyMagicLink(t.Context(), tokenFromLink(t, m.sent[0].link))
+	require.NoError(t, err)
+	assert.NotEqual(t, primary.ID, sess.UserID)
+
+	other, err := u.GetByEmail(t.Context(), "other@example.com")
+	require.NoError(t, err)
+	assert.Equal(t, other.ID, sess.UserID)
 }
 
 func TestRequestMagicLink_NotAllowed(t *testing.T) {
